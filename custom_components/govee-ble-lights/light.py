@@ -32,7 +32,16 @@ _LOGGER = logging.getLogger(__name__)
 
 UUID_CONTROL_CHARACTERISTIC = '00010203-0405-0607-0809-0a0b0c0d2b11'
 EFFECT_PARSE = re.compile("\[(\d+)/(\d+)/(\d+)/(\d+)]")
-SEGMENTED_MODELS = ['H6053', 'H6072', 'H6102', 'H6199']
+SEGMENTED_MODELS = ['H6053', 'H6072', 'H6079', 'H6102', 'H6199']
+
+
+def _scene_effects(light_effect: dict) -> list[dict]:
+    special_effects = light_effect.get('specialEffect') or []
+    if special_effects:
+        return special_effects
+    if light_effect.get('scenceParam'):
+        return [light_effect]
+    return []
 
 class LedCommand(IntEnum):
     """ A control command packet's type. """
@@ -224,14 +233,14 @@ class GoveeBluetoothLight(LightEntity):
         for categoryIdx, category in enumerate(json_data['data']['categories']):
             for sceneIdx, scene in enumerate(category['scenes']):
                 for leffectIdx, lightEffect in enumerate(scene['lightEffects']):
-                    for seffectIxd, specialEffect in enumerate(lightEffect['specialEffect']):
-                        # if 'supportSku' not in specialEffect or self._model in specialEffect['supportSku']:
+                    for seffectIxd, _specialEffect in enumerate(_scene_effects(lightEffect)):
                         # Workaround cause we need to store some metadata in effect (effect names not unique)
                         indexes = str(categoryIdx) + "/" + str(sceneIdx) + "/" + str(leffectIdx) + "/" + str(
                             seffectIxd)
-                        effect_list.append(
-                            category['categoryName'] + " - " + scene['sceneName'] + ' - ' + lightEffect[
-                                'scenceName'] + " [" + indexes + "]")
+                        parts = [category['categoryName'], scene['sceneName']]
+                        if lightEffect.get('scenceName'):
+                            parts.append(lightEffect['scenceName'])
+                        effect_list.append(' - '.join(parts) + " [" + indexes + "]")
 
         return effect_list
 
@@ -288,7 +297,7 @@ class GoveeBluetoothLight(LightEntity):
                 category = json_data['data']['categories'][categoryIndex]
                 scene = category['scenes'][sceneIndex]
                 lightEffect = scene['lightEffects'][lightEffectIndex]
-                specialEffect = lightEffect['specialEffect'][specialEffectIndex]
+                specialEffect = _scene_effects(lightEffect)[specialEffectIndex]
 
                 # Prepare packets to send big payload in separated chunks
                 for command in prepareMultiplePacketsData(0xa3,
